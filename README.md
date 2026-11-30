@@ -7,7 +7,7 @@ A responsive university event management application built with Next.js, Supabas
 1. Install Node.js 20 or newer.
 2. Run `npm install`.
 3. Copy `.env.example` to `.env.local` and add your Supabase project values.
-4. Apply `supabase/migrations/20261130000000_initial_universe_schema.sql`, then `supabase/migrations/20261130010000_role_workspaces.sql`, and run `supabase/seed.sql`.
+4. Apply the migrations in order: `20261130000000_initial_universe_schema.sql`, `20261130010000_role_workspaces.sql`, and `20261130020000_student_event_workflows.sql`; then run `supabase/seed.sql`.
 5. Start the app with `Run-UniVerse.bat`, or run `npm run dev -- --hostname 127.0.0.1`.
 6. Open **http://127.0.0.1:3000** and keep the terminal window open.
 
@@ -17,7 +17,7 @@ Create a public `event-banners` Storage bucket. Allow JPEG, PNG, and WebP, limit
 
 The login, registration, and password recovery pages use Supabase Auth. For an existing Supabase project, set `NEXT_PUBLIC_SUPABASE_URL` to its project API URL (`https://<project-ref>.supabase.co`) and set `NEXT_PUBLIC_SUPABASE_ANON_KEY` to its public anon/publishable key. Never expose a service-role key in the browser or commit it to source control.
 
-To apply the database schema without the Supabase CLI, open a newly created project's SQL Editor and run both migration files in timestamp order, then run `supabase/seed.sql`. The role-workspaces migration is designed to follow the base migration in a fresh project. Set the project's Auth Site URL to the deployed app URL and allow the `/login` and `/reset-password` redirect URLs.
+To apply the database schema without the Supabase CLI, open a newly created project's SQL Editor and run all three migration files in timestamp order, then run `supabase/seed.sql`. The student event workflow migration adds secure registration, wait-list promotion, cancellation, and public certificate verification. Set the project's Auth Site URL to the deployed app URL and allow the `/login` and `/reset-password` redirect URLs.
 
 Public registration creates Student profiles through the authentication trigger. Promote profiles to organizer or administrator only after verification:
 

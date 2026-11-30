@@ -25,7 +25,8 @@ export default function LoginPage() {
         setMessage(error.message);
         return;
       }
-      router.replace("/dashboard");
+      const redirect = new URLSearchParams(window.location.search).get("redirect");
+      router.replace(redirect?.startsWith("/") && !redirect.startsWith("//") ? redirect : "/dashboard");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to log in.");
     } finally {
