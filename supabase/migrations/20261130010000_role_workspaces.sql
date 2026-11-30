@@ -18,6 +18,32 @@ begin
   return new;
 end; $$;
 
+create table if not exists public.departments (
+  id uuid primary key default gen_random_uuid(),
+  name text unique not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.societies (
+  id uuid primary key default gen_random_uuid(),
+  name text unique not null,
+  department_id uuid references public.departments(id),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.categories (
+  id uuid primary key default gen_random_uuid(),
+  name text unique not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid references public.profiles(id),
+  action text not null,
+  entity_type text not null,
+  entity_id uuid,
+  metadata jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+
 drop trigger if exists protect_profile_privileges on public.profiles;
 create trigger protect_profile_privileges before update on public.profiles
 for each row execute function public.prevent_self_privilege_change();
@@ -132,15 +158,21 @@ using (public.is_active_admin() or exists (
 drop policy if exists own_attendance on public.attendance;
 drop policy if exists attendance_read_related on public.attendance;
 create policy attendance_read_related on public.attendance for select
-using (student_id=auth.uid() or public.is_active_admin() or exists (
-  select 1 from public.events e where e.id=event_id and e.organizer_id=auth.uid() and public.is_active_organizer()
+using (public.is_active_admin() or exists (
+  select 1 from public.registrations r
+  join public.events e on e.id=r.event_id
+  where r.id=registration_id
+    and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
 ));
 
 drop policy if exists public_certificate_verify on public.certificates;
 drop policy if exists certificates_read_related on public.certificates;
 create policy certificates_read_related on public.certificates for select
 using (public.is_active_admin() or exists (
-  select 1 from public.attendance a where a.id=attendance_id and a.student_id=auth.uid()
+  select 1 from public.registrations r
+  join public.events e on e.id=r.event_id
+  where r.id=registration_id
+    and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
 ));
 
 drop policy if exists own_notifications on public.notifications;
@@ -155,16 +187,28 @@ drop policy if exists feedback_read_related on public.feedback;
 drop policy if exists feedback_create_after_attendance on public.feedback;
 drop policy if exists feedback_update_own on public.feedback;
 create policy feedback_read_related on public.feedback for select
-using (student_id=auth.uid() or public.is_active_admin() or exists (
-  select 1 from public.events e where e.id=event_id and e.organizer_id=auth.uid() and public.is_active_organizer()
+using (public.is_active_admin() or exists (
+  select 1 from public.registrations r
+  join public.events e on e.id=r.event_id
+  where r.id=registration_id
+    and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
 ));
 create policy feedback_create_after_attendance on public.feedback for insert
-with check (student_id=auth.uid() and exists (
-  select 1 from public.attendance a join public.events e on e.id=a.event_id
-  where a.student_id=auth.uid() and a.event_id=feedback.event_id and e.status='completed'
+with check (exists (
+  select 1 from public.registrations r
+  join public.attendance a on a.registration_id=r.id
+  join public.events e on e.id=r.event_id
+  where r.id=feedback.registration_id and r.student_id=auth.uid() and e.status='completed'
 ));
 create policy feedback_update_own on public.feedback for update
-using (student_id=auth.uid()) with check (student_id=auth.uid());
+using (exists (
+  select 1 from public.registrations r
+  where r.id=registration_id and r.student_id=auth.uid()
+))
+with check (exists (
+  select 1 from public.registrations r
+  where r.id=registration_id and r.student_id=auth.uid()
+));
 
 drop policy if exists audit_logs_admin_read on public.audit_logs;
 create policy audit_logs_admin_read on public.audit_logs for select using (public.is_active_admin());
