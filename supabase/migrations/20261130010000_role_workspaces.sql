@@ -70,7 +70,7 @@ using (public.is_active_admin()) with check (public.is_active_admin());
 
 drop policy if exists venues_public_read on public.venues;
 drop policy if exists venues_admin_write on public.venues;
-create policy venues_public_read on public.venues for select using (availability or public.is_active_admin());
+create policy venues_public_read on public.venues for select using (true);
 create policy venues_admin_write on public.venues for all
 using (public.is_active_admin()) with check (public.is_active_admin());
 
