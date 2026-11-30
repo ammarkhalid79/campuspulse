@@ -32,7 +32,7 @@ type Profile = {
 };
 type Metric = { label: string; value: number; icon: typeof Users; tint: string };
 type UserRequest = Pick<Profile, "id" | "name" | "role" | "active" | "organizer_requested">;
-type ManagedEvent = { id: string; title: string; status: string; starts_at: string };
+type ManagedEvent = { id: string; title: string; status: string; start_at: string };
 
 const roleTitles: Record<Role, string> = {
   student: "Student workspace",
@@ -128,7 +128,7 @@ export default function DashboardPage() {
               supabase.from("events").select("id", { count: "exact", head: true }).in("status", ["approved", "upcoming"]),
               supabase.from("registrations").select("id", { count: "exact", head: true }).eq("student_id", userId),
               supabase.from("certificates").select("id", { count: "exact", head: true }),
-              supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null),
+              supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("read", false),
             ];
     const results = await Promise.all(queries);
     const failedResult = results.find((result) => result.error);
@@ -166,7 +166,7 @@ export default function DashboardPage() {
           .limit(8),
         supabase
           .from("events")
-          .select("id,title,status,starts_at")
+          .select("id,title,status,start_at")
           .eq("status", "pending_approval")
           .order("created_at", { ascending: false })
           .limit(8),
@@ -182,7 +182,7 @@ export default function DashboardPage() {
     if (currentProfile.role === "organizer") {
       const { data, error } = await supabase
         .from("events")
-        .select("id,title,status,starts_at")
+        .select("id,title,status,start_at")
         .eq("organizer_id", userId)
         .order("created_at", { ascending: false })
         .limit(8);
@@ -356,7 +356,7 @@ export default function DashboardPage() {
               <section className="panel queue-panel" id="event-approvals">
                 <div className="panel-head"><div><small>Content review</small><h3>Events awaiting approval</h3></div><span className="queue-count">{pendingEvents.length} pending</span></div>
                 {pendingEvents.length === 0 ? <p className="empty-state">No event approvals are waiting.</p> : pendingEvents.map((event) => (
-                  <div className="review-row" key={event.id}><span className="review-icon"><CalendarDays size={18} /></span><div className="review-person"><strong>{event.title}</strong><small>Starts {formatDate(event.starts_at)}</small></div><button className="icon-action approve" aria-label={`Approve ${event.title}`} disabled={busyId === event.id} onClick={() => reviewEvent(event, true)}><Check size={16} /></button><button className="icon-action reject" aria-label={`Reject ${event.title}`} disabled={busyId === event.id} onClick={() => reviewEvent(event, false)}><X size={16} /></button></div>
+                  <div className="review-row" key={event.id}><span className="review-icon"><CalendarDays size={18} /></span><div className="review-person"><strong>{event.title}</strong><small>Starts {formatDate(event.start_at)}</small></div><button className="icon-action approve" aria-label={`Approve ${event.title}`} disabled={busyId === event.id} onClick={() => reviewEvent(event, true)}><Check size={16} /></button><button className="icon-action reject" aria-label={`Reject ${event.title}`} disabled={busyId === event.id} onClick={() => reviewEvent(event, false)}><X size={16} /></button></div>
                 ))}
               </section>
             </div>
@@ -365,7 +365,7 @@ export default function DashboardPage() {
           {isOrganizer && (
             <section className="panel role-table" id="my-events">
               <div className="panel-head"><div><small>Organizer workspace</small><h3>Events I manage</h3></div><Link className="button button-primary" href="/events"><Plus size={16} /> Create event</Link></div>
-              {myEvents.length === 0 ? <p className="empty-state">You haven’t created any events yet. Start by drafting your first event.</p> : <div className="responsive-table"><table><thead><tr><th>Event</th><th>Starts</th><th>Status</th><th>Action</th></tr></thead><tbody>{myEvents.map((event) => <tr key={event.id}><td>{event.title}</td><td>{formatDate(event.starts_at)}</td><td><span className={`status status-${event.status}`}>{event.status.replaceAll("_", " ")}</span></td><td>{event.status === "draft" || event.status === "rejected" ? <button className="text-action" disabled={busyId === event.id} onClick={() => submitEvent(event)}>Submit for approval</button> : "—"}</td></tr>)}</tbody></table></div>}
+              {myEvents.length === 0 ? <p className="empty-state">You haven’t created any events yet. Start by drafting your first event.</p> : <div className="responsive-table"><table><thead><tr><th>Event</th><th>Starts</th><th>Status</th><th>Action</th></tr></thead><tbody>{myEvents.map((event) => <tr key={event.id}><td>{event.title}</td><td>{formatDate(event.start_at)}</td><td><span className={`status status-${event.status}`}>{event.status.replaceAll("_", " ")}</span></td><td>{event.status === "draft" || event.status === "rejected" ? <button className="text-action" disabled={busyId === event.id} onClick={() => submitEvent(event)}>Submit for approval</button> : "—"}</td></tr>)}</tbody></table></div>}
             </section>
           )}
 

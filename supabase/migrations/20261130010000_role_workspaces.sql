@@ -158,28 +158,25 @@ using (public.is_active_admin() or exists (
 drop policy if exists own_attendance on public.attendance;
 drop policy if exists attendance_read_related on public.attendance;
 create policy attendance_read_related on public.attendance for select
-using (public.is_active_admin() or exists (
-  select 1 from public.registrations r
-  join public.events e on e.id=r.event_id
-  where r.id=registration_id
-    and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
+using (student_id=auth.uid() or public.is_active_admin() or exists (
+  select 1 from public.events e
+  where e.id=event_id and e.organizer_id=auth.uid() and public.is_active_organizer()
 ));
 
 drop policy if exists public_certificate_verify on public.certificates;
 drop policy if exists certificates_read_related on public.certificates;
 create policy certificates_read_related on public.certificates for select
 using (public.is_active_admin() or exists (
-  select 1 from public.registrations r
-  join public.events e on e.id=r.event_id
-  where r.id=registration_id
-    and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
+  select 1 from public.attendance a
+  join public.events e on e.id=a.event_id
+  where a.id=attendance_id
+    and (a.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
 ));
 
 drop policy if exists own_notifications on public.notifications;
 drop policy if exists notifications_read_own on public.notifications;
 drop policy if exists notifications_update_own on public.notifications;
-create policy notifications_read_own on public.notifications for select using (user_id=auth.uid());
-create policy notifications_update_own on public.notifications for update
+create policy notifications_own_access on public.notifications for all
 using (user_id=auth.uid()) with check (user_id=auth.uid());
 
 drop policy if exists own_feedback on public.feedback;
@@ -187,28 +184,17 @@ drop policy if exists feedback_read_related on public.feedback;
 drop policy if exists feedback_create_after_attendance on public.feedback;
 drop policy if exists feedback_update_own on public.feedback;
 create policy feedback_read_related on public.feedback for select
-using (public.is_active_admin() or exists (
-  select 1 from public.registrations r
-  join public.events e on e.id=r.event_id
-  where r.id=registration_id
-    and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
+using (student_id=auth.uid() or public.is_active_admin() or exists (
+  select 1 from public.events e
+  where e.id=event_id and e.organizer_id=auth.uid() and public.is_active_organizer()
 ));
 create policy feedback_create_after_attendance on public.feedback for insert
-with check (exists (
-  select 1 from public.registrations r
-  join public.attendance a on a.registration_id=r.id
-  join public.events e on e.id=r.event_id
-  where r.id=feedback.registration_id and r.student_id=auth.uid() and e.status='completed'
+with check (student_id=auth.uid() and exists (
+  select 1 from public.attendance a join public.events e on e.id=a.event_id
+  where a.student_id=auth.uid() and a.event_id=feedback.event_id and e.status='completed'
 ));
 create policy feedback_update_own on public.feedback for update
-using (exists (
-  select 1 from public.registrations r
-  where r.id=registration_id and r.student_id=auth.uid()
-))
-with check (exists (
-  select 1 from public.registrations r
-  where r.id=registration_id and r.student_id=auth.uid()
-));
+using (student_id=auth.uid()) with check (student_id=auth.uid());
 
 drop policy if exists audit_logs_admin_read on public.audit_logs;
 create policy audit_logs_admin_read on public.audit_logs for select using (public.is_active_admin());
