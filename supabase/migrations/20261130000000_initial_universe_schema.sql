@@ -65,7 +65,9 @@ begin
     where vb.venue_id=NEW.venue_id and vb.id is distinct from NEW.id
       and e.status in ('approved','upcoming','ongoing','pending_approval')
       and NEW.start_at < vb.end_at and NEW.end_at > vb.start_at
-  ) then raise exception 'Venue is already booked for this time'; end;
+  ) then
+    raise exception 'Venue is already booked for this time';
+  end if;
   return NEW;
 end; $$;
 create trigger venue_booking_conflict before insert or update on venue_bookings for each row execute function prevent_venue_conflict();
