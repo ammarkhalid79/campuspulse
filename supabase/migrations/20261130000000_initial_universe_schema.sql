@@ -70,22 +70,147 @@ begin
 end; $$;
 create trigger venue_booking_conflict before insert or update on venue_bookings for each row execute function prevent_venue_conflict();
 
+create or replace function public.is_active_admin() returns boolean
+language sql stable security definer set search_path=public as $$
+  select exists(select 1 from public.profiles where id=auth.uid() and role='administrator' and active);
+$$;
+
+create or replace function public.is_active_organizer() returns boolean
+language sql stable security definer set search_path=public as $$
+  select exists(select 1 from public.profiles where id=auth.uid() and role='organizer' and active);
+$$;
+
+create or replace function public.prevent_self_privilege_change() returns trigger
+language plpgsql set search_path=public as $$
+begin
+  if auth.uid()=old.id and not public.is_active_admin()
+     and (new.role is distinct from old.role or new.active is distinct from old.active) then
+    raise exception 'Only administrators can change account role or activation';
+  end if;
+  return new;
+end; $$;
+create trigger protect_profile_privileges before update on profiles
+for each row execute function public.prevent_self_privilege_change();
+
 alter table profiles enable row level security;
+alter table departments enable row level security;
+alter table societies enable row level security;
+alter table categories enable row level security;
+alter table venues enable row level security;
 alter table events enable row level security;
+alter table venue_bookings enable row level security;
 alter table registrations enable row level security;
+alter table waiting_lists enable row level security;
 alter table tickets enable row level security;
 alter table attendance enable row level security;
 alter table certificates enable row level security;
 alter table notifications enable row level security;
 alter table feedback enable row level security;
+alter table audit_logs enable row level security;
 
-create policy public_profiles_read on profiles for select using (true);
-create policy self_profile_update on profiles for update using (auth.uid()=id);
-create policy public_events_read on events for select using (status in ('approved','upcoming','ongoing','completed'));
-create policy organizer_manage_events on events for all using (organizer_id=auth.uid()) with check (organizer_id=auth.uid());
-create policy student_own_registrations on registrations for all using (student_id=auth.uid()) with check (student_id=auth.uid());
-create policy own_tickets on tickets for select using (exists(select 1 from registrations r where r.id=tickets.registration_id and r.student_id=auth.uid()));
-create policy own_attendance on attendance for select using (student_id=auth.uid());
-create policy public_certificate_verify on certificates for select using (true);
-create policy own_notifications on notifications for all using (user_id=auth.uid()) with check (user_id=auth.uid());
-create policy own_feedback on feedback for all using (student_id=auth.uid()) with check (student_id=auth.uid());
+create policy profiles_read_own_or_admin on profiles for select
+using (id=auth.uid() or public.is_active_admin());
+create policy profiles_update_own_or_admin on profiles for update
+using (id=auth.uid() or public.is_active_admin())
+with check (id=auth.uid() or public.is_active_admin());
+create policy profiles_admin_delete on profiles for delete using (public.is_active_admin());
+
+create policy departments_public_read on departments for select using (true);
+create policy departments_admin_write on departments for all
+using (public.is_active_admin()) with check (public.is_active_admin());
+create policy societies_public_read on societies for select using (true);
+create policy societies_admin_write on societies for all
+using (public.is_active_admin()) with check (public.is_active_admin());
+create policy categories_public_read on categories for select using (true);
+create policy categories_admin_write on categories for all
+using (public.is_active_admin()) with check (public.is_active_admin());
+create policy venues_public_read on venues for select using (availability or public.is_active_admin());
+create policy venues_admin_write on venues for all
+using (public.is_active_admin()) with check (public.is_active_admin());
+
+create policy events_public_read on events for select
+using (status in ('approved','upcoming','ongoing','completed'));
+create policy events_organizer_read on events for select
+using (organizer_id=auth.uid() and public.is_active_organizer());
+create policy events_admin_read on events for select using (public.is_active_admin());
+create policy events_organizer_create_draft on events for insert
+with check (organizer_id=auth.uid() and public.is_active_organizer() and status='draft' and not featured);
+create policy events_organizer_edit_unapproved on events for update
+using (organizer_id=auth.uid() and public.is_active_organizer() and status in ('draft','rejected'))
+with check (organizer_id=auth.uid() and public.is_active_organizer() and status in ('draft','pending_approval','rejected') and not featured);
+create policy events_organizer_delete_unapproved on events for delete
+using (organizer_id=auth.uid() and public.is_active_organizer() and status in ('draft','rejected'));
+create policy events_admin_manage on events for all
+using (public.is_active_admin()) with check (public.is_active_admin());
+
+create policy venue_bookings_read_related on venue_bookings for select
+using (public.is_active_admin() or exists (
+  select 1 from events e where e.id=event_id and e.organizer_id=auth.uid()
+));
+create policy venue_bookings_admin_manage on venue_bookings for all
+using (public.is_active_admin()) with check (public.is_active_admin());
+
+create policy registrations_read_related on registrations for select
+using (student_id=auth.uid() or public.is_active_admin() or exists (
+  select 1 from events e where e.id=event_id and e.organizer_id=auth.uid() and public.is_active_organizer()
+));
+create policy waiting_lists_read_related on waiting_lists for select
+using (public.is_active_admin() or exists (
+  select 1 from registrations r left join events e on e.id=r.event_id
+  where r.id=registration_id and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
+));
+create policy tickets_read_related on tickets for select
+using (public.is_active_admin() or exists (
+  select 1 from registrations r left join events e on e.id=r.event_id
+  where r.id=registration_id and (r.student_id=auth.uid() or (e.organizer_id=auth.uid() and public.is_active_organizer()))
+));
+create policy attendance_read_related on attendance for select
+using (student_id=auth.uid() or public.is_active_admin() or exists (
+  select 1 from events e where e.id=event_id and e.organizer_id=auth.uid() and public.is_active_organizer()
+));
+create policy certificates_read_related on certificates for select
+using (public.is_active_admin() or exists (
+  select 1 from attendance a where a.id=attendance_id and a.student_id=auth.uid()
+));
+create policy notifications_read_own on notifications for select using (user_id=auth.uid());
+create policy notifications_update_own on notifications for update
+using (user_id=auth.uid()) with check (user_id=auth.uid());
+create policy feedback_read_related on feedback for select
+using (student_id=auth.uid() or public.is_active_admin() or exists (
+  select 1 from events e where e.id=event_id and e.organizer_id=auth.uid() and public.is_active_organizer()
+));
+create policy feedback_create_after_attendance on feedback for insert
+with check (student_id=auth.uid() and exists (
+  select 1 from attendance a join events e on e.id=a.event_id
+  where a.student_id=auth.uid() and a.event_id=feedback.event_id and e.status='completed'
+));
+create policy feedback_update_own on feedback for update
+using (student_id=auth.uid()) with check (student_id=auth.uid());
+create policy audit_logs_admin_read on audit_logs for select using (public.is_active_admin());
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('event-banners','event-banners',true,5242880,array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update set public=true,file_size_limit=5242880,
+  allowed_mime_types=array['image/jpeg','image/png','image/webp'];
+create policy event_banners_public_read on storage.objects for select
+using (bucket_id='event-banners');
+create policy event_banners_authorized_upload on storage.objects for insert
+with check (
+  bucket_id='event-banners'
+  and (storage.foldername(name))[1]=auth.uid()::text
+  and (public.is_active_admin() or public.is_active_organizer())
+);
+create policy event_banners_owner_update on storage.objects for update
+using (
+  bucket_id='event-banners' and (storage.foldername(name))[1]=auth.uid()::text
+  and (public.is_active_admin() or public.is_active_organizer())
+)
+with check (
+  bucket_id='event-banners' and (storage.foldername(name))[1]=auth.uid()::text
+  and (public.is_active_admin() or public.is_active_organizer())
+);
+create policy event_banners_owner_delete on storage.objects for delete
+using (
+  bucket_id='event-banners' and (storage.foldername(name))[1]=auth.uid()::text
+  and (public.is_active_admin() or public.is_active_organizer())
+);

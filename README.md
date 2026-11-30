@@ -15,6 +15,10 @@ A responsive university event management application built with Next.js, Supabas
 
 Create a public `event-banners` Storage bucket. Allow JPEG, PNG, and WebP, limit uploads to 5 MB, and require storage paths to begin with the authenticated user ID.
 
+The login, registration, and password recovery pages use Supabase Auth. For an existing Supabase project, set `NEXT_PUBLIC_SUPABASE_URL` to its project API URL (`https://<project-ref>.supabase.co`) and set `NEXT_PUBLIC_SUPABASE_ANON_KEY` to its public anon/publishable key. Never expose a service-role key in the browser or commit it to source control.
+
+To apply the database schema without the Supabase CLI, open the project's SQL Editor, paste and run `supabase/migrations/20261130000000_initial_universe_schema.sql`, then run `supabase/seed.sql`. Set the project's Auth Site URL to the deployed app URL and allow the `/login` and `/reset-password` redirect URLs.
+
 Public registration creates Student profiles through the authentication trigger. Promote profiles to organizer or administrator only after verification:
 
 ```sql
